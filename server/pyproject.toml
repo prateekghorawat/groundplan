@@ -1,0 +1,43 @@
+[project]
+name = "groundplan"
+version = "0.1.0"
+description = "Draws a software architecture live while you interview a customer"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.4",
+    "langfuse>=5",
+    "openai>=3.76.1",
+    "psycopg[binary]>=3.2",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
+    "uvicorn>=0.58.0",
+    "websockets>=17.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/conftest.py" = ["E402"]
+"tests/serve.py" = ["E402"]
+"tests/load.py" = ["E402"]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.2",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]

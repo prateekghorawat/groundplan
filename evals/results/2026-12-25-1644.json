@@ -1,0 +1,572 @@
+{
+ "summary": {
+  "at": "2026-12-25T16:44",
+  "meetings_without_a_failure": "0 of 1",
+  "checks_passed": "10 of 12",
+  "most_alike": 0,
+  "judge_would_build": "1 of 1",
+  "usd": 0.079
+ },
+ "results": [
+  {
+   "name": "Card payments",
+   "checks": {
+    "8 to 20 parts (9)": true,
+    "every part has an arrow": true,
+    "at most 7 parts in a column (4)": true,
+    "2 facts or more, with real quotes (3)": true,
+    "4 attacks or more (5)": true,
+    "every attack is stopped by a part": true,
+    "evals have numbers": true,
+    "3 questions or more": true,
+    "one request follows the arrows": true,
+    "has xgboost|lightgbm|gradient|catboost|risk|scor|fraud": false,
+    "has feature|redis|cache|stream|kafka|flink": false,
+    "has no qdrant|pinecone|chatbot": true
+   },
+   "designs": [
+    {
+     "title": "Card Fraud Decisions",
+     "facts": [
+      {
+       "text": "The bank reports about 200 thousand in monthly card fraud losses; the currency is not stated.",
+       "quote": "We are a small bank and we lose about 200 thousand a month to card fraud."
+      },
+      {
+       "text": "The shop declines a payment if it does not get an answer within 100 milliseconds.",
+       "quote": "A payment has to be answered in 100 milliseconds or the shop declines it."
+      },
+      {
+       "text": "The bank must be able to explain why it blocked a customer.",
+       "quote": "The regulator wants to know why we blocked somebody."
+      }
+     ],
+     "areas": [
+      {
+       "id": "checkout",
+       "label": "Checkout",
+       "column": 0,
+       "trust": "outside"
+      },
+      {
+       "id": "network",
+       "label": "Payment Processor",
+       "column": 1,
+       "trust": "other_company"
+      },
+      {
+       "id": "live",
+       "label": "Live Decisions",
+       "column": 2,
+       "trust": "ours"
+      },
+      {
+       "id": "review",
+       "label": "Review and Control",
+       "column": 3,
+       "trust": "ours"
+      }
+     ],
+     "parts": [
+      {
+       "id": "shop",
+       "label": "Merchant Checkout",
+       "tech": "Existing POS terminal",
+       "kind": "ext",
+       "area": "checkout",
+       "why": "The shop needs an authorization answer before its timeout.",
+       "options": [
+        "E-commerce checkout",
+        "Mobile POS"
+       ],
+       "fill": "Supported channels and observed checkout timeout"
+      },
+      {
+       "id": "processor",
+       "label": "Authorization Processor",
+       "tech": "Existing processor host",
+       "kind": "ext",
+       "area": "network",
+       "why": "Use the existing authorization route and confirm that the processor supports a synchronous fraud decision and agreed timeout behavior.",
+       "options": [
+        "Network risk callback",
+        "Bank-hosted authorization switch"
+       ],
+       "fill": "Protocol, stable request ID, response mapping and fallback policy"
+      },
+      {
+       "id": "gateway",
+       "label": "Payment Entry",
+       "tech": "Envoy",
+       "kind": "guard",
+       "area": "live",
+       "why": "Accept only authenticated processor traffic, bound request size and concurrency, and reserve time for the response trip.",
+       "options": [
+        "HAProxy",
+        "NGINX"
+       ],
+       "fill": "Processor certificates, payload limit, concurrency limit and deadline budget"
+      },
+      {
+       "id": "engine",
+       "label": "Decision Engine",
+       "tech": "Go",
+       "kind": "service",
+       "area": "live",
+       "why": "Run a small set of versioned fraud rules and attach the actual controlling rule and reason to every fraud block. Keep the rules in process so no separate scoring call delays checkout.",
+       "options": [
+        "Rust",
+        "Java"
+       ],
+       "fill": "Approved rules, precedence, reason codes, freshness limits and fallback policy"
+      },
+      {
+       "id": "journal",
+       "label": "Decision Journal",
+       "tech": "PostgreSQL with synchronous replication",
+       "kind": "data",
+       "area": "live",
+       "why": "Keep recent activity counters and the decision record together. Commit them in one bounded transaction keyed by processor request ID before returning a fraud block.",
+       "options": [
+        "CockroachDB",
+        "Google Cloud Spanner"
+       ],
+       "fill": "Replica locations, transaction deadline, request ID scope and record schema"
+      },
+      {
+       "id": "archive",
+       "label": "Evidence Archive",
+       "tech": "S3 Object Lock",
+       "kind": "data",
+       "area": "review",
+       "why": "Preserve the original decision, matched facts and policy version for later explanation. Export from the journal off the payment path and reconcile exports against committed records.",
+       "options": [
+        "Azure Immutable Blob Storage",
+        "Google Cloud Bucket Lock"
+       ],
+       "fill": "Retention period, access roles, export interval and reconciliation owner"
+      },
+      {
+       "id": "console",
+       "label": "Case Review",
+       "tech": "Django",
+       "kind": "app",
+       "area": "review",
+       "why": "Give authorized reviewers a read-only view of the reason and evidence, with case-scoped access and an audit trail for lookups and exports.",
+       "options": [
+        "ASP.NET Core",
+        "Spring Boot"
+       ],
+       "fill": "Identity provider, MFA policy, case access rules and export permissions"
+      },
+      {
+       "id": "release",
+       "label": "Rule Release",
+       "tech": "GitHub Actions",
+       "kind": "guard",
+       "area": "review",
+       "why": "Require separate author and approver roles, replay evidence and a gradual rollout before new rules can block live payments.",
+       "options": [
+        "GitLab CI",
+        "Azure Pipelines"
+       ],
+       "fill": "Approver groups, pinned dependencies, release identity and rollback criteria"
+      },
+      {
+       "id": "monitor",
+       "label": "Payment Health",
+       "tech": "Prometheus and Grafana",
+       "kind": "quality",
+       "area": "review",
+       "why": "Track payment latency, fallback, decision mix and archive completeness without storing card data in operational metrics.",
+       "options": [
+        "Datadog",
+        "CloudWatch"
+       ],
+       "fill": "Alert owners, latency thresholds, allowed metric labels and dashboards"
+      }
+     ],
+     "arrows": [
+      {
+       "source": "shop",
+       "target": "processor",
+       "label": "Authorization request"
+      },
+      {
+       "source": "processor",
+       "target": "shop",
+       "label": "Authorization response"
+      },
+      {
+       "source": "processor",
+       "target": "gateway",
+       "label": "Fraud check"
+      },
+      {
+       "source": "gateway",
+       "target": "engine",
+       "label": "Validated request"
+      },
+      {
+       "source": "engine",
+       "target": "journal",
+       "label": "Atomic decision transaction"
+      },
+      {
+       "source": "journal",
+       "target": "engine",
+       "label": "State and commit"
+      },
+      {
+       "source": "engine",
+       "target": "gateway",
+       "label": "Fraud outcome"
+      },
+      {
+       "source": "gateway",
+       "target": "processor",
+       "label": "Fraud response"
+      },
+      {
+       "source": "journal",
+       "target": "archive",
+       "label": "Committed evidence export"
+      },
+      {
+       "source": "archive",
+       "target": "console",
+       "label": "Scoped case evidence"
+      },
+      {
+       "source": "release",
+       "target": "engine",
+       "label": "Approved rule bundle"
+      },
+      {
+       "source": "gateway",
+       "target": "monitor",
+       "label": "Latency and fallback"
+      },
+      {
+       "source": "engine",
+       "target": "monitor",
+       "label": "Decision metrics"
+      },
+      {
+       "source": "journal",
+       "target": "monitor",
+       "label": "Commit and replication"
+      },
+      {
+       "source": "archive",
+       "target": "monitor",
+       "label": "Export completeness"
+      }
+     ],
+     "flow": [
+      {
+       "parts": [
+        "shop",
+        "processor",
+        "gateway"
+       ],
+       "text": "A shop submits a purchase. The processor sends a fraud check with a stable request ID, a processor-issued card token and only the fields needed for decisioning."
+      },
+      {
+       "parts": [
+        "gateway",
+        "engine"
+       ],
+       "text": "Payment Entry authenticates the processor, validates the fields and passes the request with a deadline that leaves time to return the answer."
+      },
+      {
+       "parts": [
+        "engine",
+        "journal"
+       ],
+       "text": "The engine reads the prior attempt count and finds a match for an approved repeated-attempt rule. It records the count, window, threshold, rule version and controlling reason, and updates the counter in the same transaction. A retry with the same ID reuses the record without counting again."
+      },
+      {
+       "parts": [
+        "engine",
+        "gateway",
+        "processor",
+        "shop"
+       ],
+       "text": "After the commit is confirmed, the engine returns a fraud block and the processor sends the authorization decline to the shop. The evidence distinguishes the bank's fraud decision from what the processor actually returned."
+      },
+      {
+       "parts": [
+        "journal",
+        "archive"
+       ],
+       "text": "The exporter copies the original evidence to the archive off the payment path. Processor outcome reports, where available, are reconciled using the request ID; a late or undelivered fraud decision is not treated as a confirmed decline."
+      },
+      {
+       "parts": [
+        "archive",
+        "console"
+       ],
+       "text": "An authorized reviewer retrieves the original reason: the recorded attempt count met the threshold in the rule version active at the time. The reviewer does not rerun today's rules to explain yesterday's block."
+      }
+     ],
+     "memory": [
+      {
+       "title": "Short-term activity",
+       "text": "Keep token-keyed rolling counters only for the longest approved rule window. Keep a hot retry index for the processor's agreed retry window; reject mismatched reuse of an existing request ID.",
+       "parts": [
+        "engine",
+        "journal"
+       ]
+      },
+      {
+       "title": "Long-term evidence",
+       "text": "Retain minimal decision evidence, policy versions, available processor outcomes and review access events under the bank's approved retention schedule. Keep journal records until export is verified and the retry window has passed.",
+       "parts": [
+        "journal",
+        "archive",
+        "console",
+        "release"
+       ]
+      },
+      {
+       "title": "Never kept",
+       "text": "Do not accept or store full card numbers, CVVs, PIN data, magnetic-stripe data or raw payment payloads in this fraud service. Operational metrics contain no card tokens or customer details.",
+       "parts": [
+        "gateway",
+        "journal",
+        "archive",
+        "monitor"
+       ]
+      }
+     ],
+     "evals": [
+      {
+       "title": "Checkout deadline",
+       "text": "Use a provisional bank-side target of p99 at or below 20 ms at twice measured peak traffic, including synchronous commits. With the processor, verify at least 99.99% of end-to-end test responses meet 100 ms and tighten the bank budget if the measured network time requires it.",
+       "parts": [
+        "processor",
+        "gateway",
+        "engine",
+        "journal",
+        "monitor"
+       ]
+      },
+      {
+       "title": "Fraud and false blocks",
+       "text": "Replay at least 90 days of eligible traffic using only information available at authorization time and mature fraud labels; then shadow live traffic for at least 2 weeks. Start with a proposed rollout gate of at least 10% lower estimated fraud loss and at most a 0.1 percentage-point rise in legitimate declines versus existing controls. Confirm the trade-off with the bank before enabling blocks.",
+       "parts": [
+        "release",
+        "engine",
+        "monitor"
+       ]
+      },
+      {
+       "title": "Evidence and replay",
+       "text": "For 100% of sampled fraud blocks, reproduce the recorded reason from stored facts and the original policy version. In 10,000 duplicate and concurrent retry tests, require zero duplicate counter updates and zero fraud block responses without a confirmed evidence commit.",
+       "parts": [
+        "engine",
+        "journal",
+        "archive",
+        "console"
+       ]
+      },
+      {
+       "title": "Failure behavior",
+       "text": "During at least 1,000 injected timeouts and replica failures, require zero unrecorded fraud blocks and 100% adherence to the agreed fallback policy. Verify fallback outcomes against processor records where available.",
+       "parts": [
+        "processor",
+        "gateway",
+        "engine",
+        "journal",
+        "monitor"
+       ]
+      }
+     ],
+     "tracing": [
+      {
+       "title": "Time spent",
+       "text": "Measure gateway intake, rule execution, commit and response time separately. Compare them with processor measurements so bank-side speed is not mistaken for meeting the shop deadline.",
+       "parts": [
+        "processor",
+        "gateway",
+        "engine",
+        "journal",
+        "monitor"
+       ]
+      },
+      {
+       "title": "Decision versus outcome",
+       "text": "Use a non-card request ID in restricted records to reconcile committed decisions, retries, timeouts and processor outcomes. Alert on discrepancies and keep request IDs out of metric labels.",
+       "parts": [
+        "processor",
+        "journal",
+        "archive",
+        "monitor"
+       ]
+      },
+      {
+       "title": "Rule and archive health",
+       "text": "Track block and fallback rates by bounded rule version and alert when exports fall behind or counts fail to reconcile.",
+       "parts": [
+        "engine",
+        "journal",
+        "archive",
+        "monitor",
+        "release"
+       ]
+      }
+     ],
+     "breaks": [
+      {
+       "title": "No confirmed commit",
+       "text": "Stop waiting at the internal cutoff. Do not send a fraud block; signal unavailable if time permits, and let the processor apply the agreed fallback, preferably its existing controls if the bank approves. A commit that lands late is reconciled rather than reported as a confirmed block.",
+       "parts": [
+        "processor",
+        "gateway",
+        "engine",
+        "journal"
+       ]
+      },
+      {
+       "title": "Bank link unavailable",
+       "text": "The processor applies its own deadline and agreed fallback without waiting indefinitely. The shop sees the processor's authorization result, and bank operators see a timeout or connectivity alert.",
+       "parts": [
+        "shop",
+        "processor",
+        "gateway",
+        "monitor"
+       ]
+      },
+      {
+       "title": "Archive delayed",
+       "text": "Payments continue while the journal has safe capacity and durable commits. Reviewers see that evidence is pending archive export; operators get a backlog alert and reconcile it after recovery. If safe write capacity is lost, use the no-confirmed-commit policy.",
+       "parts": [
+        "journal",
+        "archive",
+        "console",
+        "monitor"
+       ]
+      },
+      {
+       "title": "Bad rule rollout",
+       "text": "Operators halt the rollout or restore the last approved bundle if blocks spike or latency regresses. Reviewers still see the original rule version for payments already decided.",
+       "parts": [
+        "release",
+        "engine",
+        "archive",
+        "monitor"
+       ]
+      }
+     ],
+     "security": [
+      {
+       "attack": "Forged payment feed",
+       "how": "An unauthorized sender tries to submit requests that influence card activity counters or consume decision capacity.",
+       "stop": "Payment Entry requires processor mutual TLS, validates the schema and caps concurrency; the Decision Journal applies stable request IDs only once.",
+       "test": "Verify untrusted client certificates and mismatched request ID reuse are rejected and authenticated duplicates cannot change counters twice.",
+       "parts": [
+        "gateway",
+        "engine",
+        "journal"
+       ]
+      },
+      {
+       "attack": "Unauthorized rule change",
+       "how": "A compromised author account attempts to deploy rules that suppress fraud blocks or decline legitimate payments.",
+       "stop": "Rule Release separates author and approver, restricts deployments to the release identity and permits only approved bundles in the engine.",
+       "test": "Verify a lone author, an unapproved bundle and a direct deployment from a reviewer account cannot change live rules.",
+       "parts": [
+        "release",
+        "engine",
+        "console"
+       ]
+      },
+      {
+       "attack": "Cross-case evidence access",
+       "how": "A reviewer tries to open or export a case outside their assignment.",
+       "stop": "Case Review enforces case-level access on every read and export, requires MFA and records access events.",
+       "test": "Verify reviewers cannot read or export cases assigned to another team and denied requests are recorded.",
+       "parts": [
+        "console",
+        "archive"
+       ]
+      },
+      {
+       "attack": "Evidence tampering",
+       "how": "Someone with operational access attempts to erase or rewrite the reason for a block.",
+       "stop": "Restrict journal roles, reconcile journal exports and preserve evidence in a retention-locked archive that the exporter cannot overwrite or delete.",
+       "test": "Verify routine service and operator roles cannot alter archived evidence and an intentionally missing export in a test environment raises an alert.",
+       "parts": [
+        "journal",
+        "archive",
+        "monitor"
+       ]
+      },
+      {
+       "attack": "Payment data leakage",
+       "how": "Sensitive payment fields could escape through unexpected inputs, error reports or telemetry.",
+       "stop": "Payment Entry accepts only the tokenized schema, never logs raw payloads and sends only allowlisted metrics to Payment Health.",
+       "test": "Verify synthetic sensitive markers in rejected inputs never appear in logs, metrics, journal records or archive objects.",
+       "parts": [
+        "gateway",
+        "engine",
+        "journal",
+        "archive",
+        "monitor"
+       ]
+      }
+     ],
+     "left_out": [
+      {
+       "title": "Models and agents",
+       "text": "Start with replay-tested rules and measured results. No machine learning, language model, agent or vector database is needed for the first release."
+      },
+      {
+       "title": "New payment switch",
+       "text": "Keep the existing processor in charge of authorization, including non-fraud checks. This service supplies a fraud decision, not a payment approval."
+      },
+      {
+       "title": "Remote enrichment",
+       "text": "Do not put third-party lookups, case review or archive writes on the checkout path."
+      }
+     ],
+     "questions": [
+      {
+       "ask": "Where does the 100 ms clock start and stop, and what are the processor's measured latency, peak traffic and callback capabilities?",
+       "why": "This determines whether a separate bank service can fit or the rules need to run inside the authorization host."
+      },
+      {
+       "ask": "What must the processor do when the fraud check times out, and can it report the final authorization outcome by request ID?",
+       "why": "This sets the fallback behavior and determines whether evidence can confirm that a block actually reached the shop."
+      },
+      {
+       "ask": "Which tokenized fields, stable retry IDs, existing controls and confirmed fraud labels are available?",
+       "why": "These determine which rules are safe to build and how reliably the bank can measure incremental savings."
+      },
+      {
+       "ask": "What evidence, retention period, residency and reviewer access does the regulator require?",
+       "why": "This sets the archive design, required decision fields and case access controls."
+      },
+      {
+       "ask": "How much additional legitimate decline can the bank tolerate, and can borderline payments be stepped up rather than blocked?",
+       "why": "This changes rollout thresholds and could add a processor-supported verification path."
+      }
+     ],
+     "changed": "Built the first design around monthly fraud losses, the 100-millisecond checkout deadline and the need to explain every fraud block."
+    }
+   ],
+   "verdict": {
+    "would_build": true,
+    "score": 8,
+    "best": "The Decision Engine and Decision Journal make an explainable, durable, idempotent fraud decision a prerequisite for blocking, while keeping archival and review work off the checkout path.",
+    "worst": "The Decision Journal puts synchronous replication and potentially contended rolling-counter updates on a provisional 20 ms budget without specifying transaction isolation, lock deadlines or how concurrent purchases on the same card are serialized.",
+    "missing": [
+     "An explicit concurrency strategy and correctness test for distinct simultaneous purchases on the same card, not just duplicate retries.",
+     "A defined ingestion path for confirmed fraud and legitimate-payment outcomes so the bank can measure actual monthly loss reduction and false declines after rollout.",
+     "A concrete high-availability and failover design for the live decision path, including how database promotion preserves committed evidence and retry correctness."
+    ]
+   }
+  }
+ ]
+}

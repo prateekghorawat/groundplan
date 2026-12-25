@@ -1,0 +1,626 @@
+{
+ "summary": {
+  "at": "2026-12-25T16:45",
+  "meetings_without_a_failure": "1 of 1",
+  "checks_passed": "12 of 12",
+  "most_alike": 0,
+  "judge_would_build": "1 of 1",
+  "usd": 0.086
+ },
+ "results": [
+  {
+   "name": "Pumps at sea",
+   "checks": {
+    "8 to 20 parts (12)": true,
+    "every part has an arrow": true,
+    "at most 7 parts in a column (4)": true,
+    "2 facts or more, with real quotes (3)": true,
+    "4 attacks or more (6)": true,
+    "every attack is stopped by a part": true,
+    "evals have numbers": true,
+    "3 questions or more": true,
+    "one request follows the arrows": true,
+    "has edge|on.?board|ship|gateway|local": true,
+    "has time.?series|timescale|influx|anomal|model|sync|store": true,
+    "has no gpt|chatbot|qdrant": true
+   },
+   "designs": [
+    {
+     "title": "Ship Pump Monitoring",
+     "facts": [
+      {
+       "text": "The fleet has 300 shipboard pumps, and a failure at sea costs 50 thousand per day. Currency was not specified.",
+       "quote": "We have 300 pumps on ships. When one breaks at sea it costs us 50 thousand a day."
+      },
+      {
+       "text": "Vibration sensors report once per second, and ships only have internet in port.",
+       "quote": "They have vibration sensors, a reading every second. The ship has internet only in port."
+      },
+      {
+       "text": "Five years of repair history are available; matching historical vibration data has not been confirmed.",
+       "quote": "We have the repair history of the last five years."
+      }
+     ],
+     "areas": [
+      {
+       "id": "deck",
+       "label": "Pump Room",
+       "column": 0,
+       "trust": "ours"
+      },
+      {
+       "id": "edge",
+       "label": "Shipboard Monitoring",
+       "column": 1,
+       "trust": "ours"
+      },
+      {
+       "id": "shore",
+       "label": "Shore Data",
+       "column": 2,
+       "trust": "ours"
+      },
+      {
+       "id": "review",
+       "label": "Fleet Maintenance",
+       "column": 3,
+       "trust": "ours"
+      }
+     ],
+     "parts": [
+      {
+       "id": "sensors",
+       "label": "Vibration Sensors",
+       "tech": "Existing sensor interfaces",
+       "kind": "ext",
+       "area": "deck",
+       "why": "Reuse the installed sensors and first establish what each one-second reading represents.",
+       "options": [
+        "Read-only PLC export",
+        "Existing historian feed"
+       ],
+       "fill": "Sensor protocol, pump map, units, reading definition and timestamp source"
+      },
+      {
+       "id": "crew",
+       "label": "Ship Engineers",
+       "tech": "Existing watch procedure",
+       "kind": "person",
+       "area": "deck",
+       "why": "Someone on board needs to inspect a flagged pump while the ship is offline.",
+       "options": [
+        "Duty engineer rota",
+        "Engine room watch lead"
+       ],
+       "fill": "Alert owner, inspection procedure and escalation route"
+      },
+      {
+       "id": "monitor",
+       "label": "Pump Monitor",
+       "tech": "Go edge service",
+       "kind": "service",
+       "area": "edge",
+       "why": "Validate samples and detect sustained changes locally. Start with rolling vibration trends and per-pump limits; distinguish missing data from normal operation.",
+       "options": [
+        "Rust service",
+        "Python service"
+       ],
+       "fill": "Window sizes, approved limits, persistence, baseline criteria and available operating-state tags"
+      },
+      {
+       "id": "buffer",
+       "label": "Ship Data Store",
+       "tech": "SQLite WAL",
+       "kind": "data",
+       "area": "edge",
+       "why": "Keep readings and alert events through network outages and restarts without requiring a shipboard database server.",
+       "options": [
+        "PostgreSQL",
+        "Segmented append-only files"
+       ],
+       "fill": "Disk budget, longest offline interval, retention and alert reserve"
+      },
+      {
+       "id": "panel",
+       "label": "Engine Room Screen",
+       "tech": "Go embedded web UI",
+       "kind": "app",
+       "area": "edge",
+       "why": "Show local alerts, data freshness and recent trends without internet, and let engineers record an inspection outcome.",
+       "options": [
+        "Local Grafana dashboard",
+        "Existing HMI integration"
+       ],
+       "fill": "Local accounts, display location and acknowledgement procedure"
+      },
+      {
+       "id": "sync",
+       "label": "Port Upload",
+       "tech": "Go HTTPS uploader",
+       "kind": "service",
+       "area": "edge",
+       "why": "Send queued data in port, with alerts and summaries first. Resume interrupted transfers without deleting unconfirmed records.",
+       "options": [
+        "Fluent Bit",
+        "Scheduled rsync"
+       ],
+       "fill": "Endpoint, ship identity, upload cap and retry schedule"
+      },
+      {
+       "id": "intake",
+       "label": "Upload Gate",
+       "tech": "Envoy and Go API",
+       "kind": "guard",
+       "area": "shore",
+       "why": "Authenticate each ship, enforce its pump scope, and reject invalid or oversized records before storage.",
+       "options": [
+        "NGINX and FastAPI",
+        "Caddy and ASP.NET Core"
+       ],
+       "fill": "Ship certificates, pump allowlists, schemas and upload quotas"
+      },
+      {
+       "id": "fleet",
+       "label": "Fleet Records",
+       "tech": "PostgreSQL",
+       "kind": "data",
+       "area": "shore",
+       "why": "Store trends, alert evidence and repair records together by pump and time so maintenance can judge whether alerts were useful.",
+       "options": [
+        "TimescaleDB",
+        "ClickHouse"
+       ],
+       "fill": "Pump registry, record keys, retention and access roles"
+      },
+      {
+       "id": "repairs",
+       "label": "Repair History Import",
+       "tech": "Python CSV importer",
+       "kind": "service",
+       "area": "shore",
+       "why": "Import the five-year history with source references. Flag ambiguous pump matches and separate confirmed failures from planned work.",
+       "options": [
+        "DuckDB batch import",
+        "Existing CMMS connector"
+       ],
+       "fill": "Source format, pump ID crosswalk, repair categories and time zone"
+      },
+      {
+       "id": "dashboard",
+       "label": "Fleet Maintenance Screen",
+       "tech": "Django web app",
+       "kind": "app",
+       "area": "review",
+       "why": "Show alert timelines, repair outcomes and last contact by ship, with role-based access. Let planners record reviewed outcomes.",
+       "options": [
+        "ASP.NET Core web app",
+        "Rails web app"
+       ],
+       "fill": "Identity provider, ship access scopes and maintenance roles"
+      },
+      {
+       "id": "planner",
+       "label": "Fleet Maintenance Planner",
+       "tech": "Existing maintenance workflow",
+       "kind": "person",
+       "area": "review",
+       "why": "Use confirmed findings to plan inspections and spares rather than treating a vibration alert as a diagnosis.",
+       "options": [
+        "Reliability engineer",
+        "Port maintenance lead"
+       ],
+       "fill": "Review owner and port work planning process"
+      },
+      {
+       "id": "pilot",
+       "label": "Pilot Scorecard",
+       "tech": "Python and DuckDB",
+       "kind": "quality",
+       "area": "review",
+       "why": "Measure lead time and false alarms before expanding beyond a pilot. Use repair history for context, and only backtest where readings and failures can actually be matched.",
+       "options": [
+        "R and Quarto",
+        "SQL scheduled reports"
+       ],
+       "fill": "Pilot ships, failure definitions, warning window and scoring thresholds"
+      }
+     ],
+     "arrows": [
+      {
+       "source": "sensors",
+       "target": "monitor",
+       "label": "Vibration readings"
+      },
+      {
+       "source": "monitor",
+       "target": "buffer",
+       "label": "Readings and alerts"
+      },
+      {
+       "source": "buffer",
+       "target": "panel",
+       "label": "Local trends and alerts"
+      },
+      {
+       "source": "panel",
+       "target": "crew",
+       "label": "Alert and freshness"
+      },
+      {
+       "source": "crew",
+       "target": "panel",
+       "label": "Inspection outcome"
+      },
+      {
+       "source": "panel",
+       "target": "buffer",
+       "label": "Acknowledgements and findings"
+      },
+      {
+       "source": "buffer",
+       "target": "sync",
+       "label": "Queued records"
+      },
+      {
+       "source": "sync",
+       "target": "intake",
+       "label": "Authenticated upload"
+      },
+      {
+       "source": "intake",
+       "target": "fleet",
+       "label": "Validated ship records"
+      },
+      {
+       "source": "intake",
+       "target": "sync",
+       "label": "Committed batch receipt"
+      },
+      {
+       "source": "repairs",
+       "target": "fleet",
+       "label": "Matched repair records"
+      },
+      {
+       "source": "fleet",
+       "target": "dashboard",
+       "label": "Fleet and repair trends"
+      },
+      {
+       "source": "dashboard",
+       "target": "planner",
+       "label": "Maintenance review queue"
+      },
+      {
+       "source": "planner",
+       "target": "dashboard",
+       "label": "Reviewed fault outcome"
+      },
+      {
+       "source": "dashboard",
+       "target": "fleet",
+       "label": "Reviewed maintenance findings"
+      },
+      {
+       "source": "fleet",
+       "target": "pilot",
+       "label": "Pilot evidence"
+      }
+     ],
+     "flow": [
+      {
+       "parts": [
+        "sensors",
+        "monitor",
+        "buffer"
+       ],
+       "text": "At sea, a pump's vibration stays above its approved limit across several windows. The monitor records the trend and opens one alert rather than sending a new alert every second."
+      },
+      {
+       "parts": [
+        "buffer",
+        "panel",
+        "crew"
+       ],
+       "text": "The engine room screen shows the alert and the age of the latest reading. The duty engineer inspects the pump under the existing procedure."
+      },
+      {
+       "parts": [
+        "crew",
+        "panel",
+        "buffer"
+       ],
+       "text": "The engineer records what they found. The inspection outcome is stored locally with the alert."
+      },
+      {
+       "parts": [
+        "buffer",
+        "sync",
+        "intake",
+        "fleet"
+       ],
+       "text": "In port, the uploader sends the alert, inspection outcome and supporting trend. Shore storage accepts each record once, even if a transfer is retried."
+      },
+      {
+       "parts": [
+        "repairs",
+        "fleet",
+        "dashboard",
+        "planner"
+       ],
+       "text": "The planner checks earlier repairs for that pump and uses the inspection findings to decide whether to arrange work or stage a spare."
+      },
+      {
+       "parts": [
+        "planner",
+        "dashboard",
+        "fleet",
+        "pilot"
+       ],
+       "text": "After inspection or repair confirms the outcome, the planner records it. The scorecard counts whether the alert was useful and how much warning it gave."
+      }
+     ],
+     "memory": [
+      {
+       "title": "Short-term ship storage",
+       "text": "Keep one-second readings in a bounded local buffer sized for the longest planned offline interval plus 25% headroom. Reserve space for alert evidence and inspection notes; discard oldest routine readings first if the reserve is threatened.",
+       "parts": [
+        "monitor",
+        "buffer",
+        "sync"
+       ]
+      },
+      {
+       "title": "Long-term fleet records",
+       "text": "Keep minute summaries, short reading excerpts around alerts, findings and repair history ashore. Start with a five-year retention proposal and confirm it with maintenance before rollout.",
+       "parts": [
+        "fleet",
+        "repairs",
+        "pilot"
+       ]
+      },
+      {
+       "title": "Never kept",
+       "text": "Do not collect unrelated ship traffic or crew personal details. Never put credentials or private keys in telemetry, repair records or logs.",
+       "parts": [
+        "panel",
+        "sync",
+        "intake",
+        "fleet"
+       ]
+      }
+     ],
+     "evals": [
+      {
+       "title": "Offline continuity",
+       "text": "Run a disconnected test for 1.25 times the agreed longest offline interval at expected ship load, including a restart. Aim for zero lost alert or inspection records and 95% of alerts visible within 5 seconds after the detection rule is met.",
+       "parts": [
+        "monitor",
+        "buffer",
+        "panel"
+       ]
+      },
+      {
+       "title": "Useful warnings",
+       "text": "Pilot targets: at least 80% of confirmed vibration-detectable failures flagged 24 hours before loss of function, and no more than 1 non-actionable alert per 100 pump-days. Compare with a fixed-limit baseline; report event counts and uncertainty before claiming success.",
+       "parts": [
+        "monitor",
+        "fleet",
+        "pilot"
+       ]
+      },
+      {
+       "title": "Port transfer recovery",
+       "text": "Run 20 forced interruption tests. Target zero duplicate committed records, zero unconfirmed deletions, and alert uploads within 5 minutes of restored connectivity at the agreed minimum port bandwidth.",
+       "parts": [
+        "buffer",
+        "sync",
+        "intake",
+        "fleet"
+       ]
+      },
+      {
+       "title": "Repair matching",
+       "text": "Audit 100 repair records, or all if fewer are available. Target at least 98% correct matches among linked records and zero automatic links for ambiguous pump IDs.",
+       "parts": [
+        "repairs",
+        "fleet",
+        "pilot"
+       ]
+      }
+     ],
+     "tracing": [
+      {
+       "title": "Follow one alert",
+       "text": "Carry ship ID, pump ID, alert ID, sample time and rule version from detection through inspection and shore review. Record ingestion time separately from sample time.",
+       "parts": [
+        "monitor",
+        "buffer",
+        "panel",
+        "fleet",
+        "dashboard"
+       ]
+      },
+      {
+       "title": "See the backlog",
+       "text": "On board, show sensor gaps, buffer usage, oldest queued record and last successful upload. Ashore, show last ship contact and newest received sample time so stale data cannot look current.",
+       "parts": [
+        "monitor",
+        "buffer",
+        "panel",
+        "sync",
+        "dashboard"
+       ]
+      },
+      {
+       "title": "Explain rejected data",
+       "text": "Count rejected uploads and unmatched repairs by reason. Log record IDs and error codes, not secrets or full payloads.",
+       "parts": [
+        "intake",
+        "repairs",
+        "fleet"
+       ]
+      }
+     ],
+     "breaks": [
+      {
+       "title": "Sensor stops reporting",
+       "text": "The pump shows 'data missing,' not 'normal.' Existing alerts remain visible, and the duty engineer follows the manual inspection procedure.",
+       "parts": [
+        "sensors",
+        "monitor",
+        "panel",
+        "crew"
+       ]
+      },
+      {
+       "title": "Ship monitor goes down",
+       "text": "The screen shows 'monitor unavailable' if it can still load; a dead screen means monitoring is unavailable. The watch procedure calls for manual checks until the monitor restarts and readings are current.",
+       "parts": [
+        "monitor",
+        "buffer",
+        "panel",
+        "crew"
+       ]
+      },
+      {
+       "title": "Port upload stalls",
+       "text": "Local monitoring continues. The ship screen shows the backlog and last successful upload; the shore screen marks data stale. If disk capacity is reached, the ship screen reports which routine history was dropped.",
+       "parts": [
+        "buffer",
+        "panel",
+        "sync",
+        "dashboard"
+       ]
+      },
+      {
+       "title": "History cannot be matched",
+       "text": "Unmatched repair rows stay out of scored results. The scorecard reports how much history was excluded and why.",
+       "parts": [
+        "repairs",
+        "fleet",
+        "pilot"
+       ]
+      }
+     ],
+     "security": [
+      {
+       "attack": "False sensor data",
+       "how": "Forged or replayed readings could hide a rising vibration trend or trigger unnecessary inspections.",
+       "stop": "The pump monitor reads only from configured sources on an isolated sensor network and marks stale, duplicate or implausible readings as suspect rather than healthy.",
+       "test": "Feed synthetic stale, duplicate and out-of-range fixtures into an isolated monitor and confirm that suspect data is flagged and gaps never clear an active alert.",
+       "parts": [
+        "sensors",
+        "monitor",
+        "panel"
+       ]
+      },
+      {
+       "attack": "Stolen ship identity",
+       "how": "A stolen upload credential could be used to submit false records under that ship's name.",
+       "stop": "The upload gate requires a per-ship client certificate, checks pump scope and supports revocation; ship upload credentials cannot read or delete fleet records.",
+       "test": "Confirm a revoked test certificate is denied and a valid test certificate cannot write to another ship or access read or delete operations.",
+       "parts": [
+        "sync",
+        "intake",
+        "fleet"
+       ]
+      },
+      {
+       "attack": "Monitoring reaches controls",
+       "how": "A compromised monitoring component could affect pump operation if it had permission to issue commands.",
+       "stop": "Use a read-only sensor interface and deny any path from monitoring or shore services to pump control writes.",
+       "test": "Review network and interface permissions and verify in an isolated test setup that monitoring identities have no control write capability.",
+       "parts": [
+        "sensors",
+        "monitor",
+        "intake"
+       ]
+      },
+      {
+       "attack": "Cross-ship data exposure",
+       "how": "A user could request records for a ship outside their assigned scope.",
+       "stop": "The fleet screen enforces ship scope on the server for every record lookup and export, including direct links.",
+       "test": "Use a test account scoped to one ship and verify that direct links and exports never return another ship's records.",
+       "parts": [
+        "dashboard",
+        "fleet"
+       ]
+      },
+      {
+       "attack": "Poisoned repair history",
+       "how": "Incorrect or deliberately altered repair rows could make an unreliable alert rule look effective.",
+       "stop": "The importer stages and validates records, preserves source references and requires manual resolution of ambiguous matches; the scorecard uses reviewed failure labels.",
+       "test": "Import synthetic duplicate, ambiguous and contradictory repair rows and verify they cannot silently change the scored failure set.",
+       "parts": [
+        "repairs",
+        "fleet",
+        "pilot"
+       ]
+      },
+      {
+       "attack": "Upload flood",
+       "how": "A faulty or compromised uploader could consume limited port bandwidth or fill shore storage.",
+       "stop": "The uploader caps bandwidth and prioritizes alerts; the upload gate enforces per-ship size and rate limits and deduplicates retries.",
+       "test": "Replay synthetic batches above the quota and verify bounded storage growth and timely acceptance of priority alerts from other ships.",
+       "parts": [
+        "sync",
+        "intake",
+        "fleet"
+       ]
+      }
+     ],
+     "left_out": [
+      {
+       "title": "AI and remaining-life predictions",
+       "text": "Start with local vibration rules. Five years of repair records alone do not establish that failures can be predicted from the available readings."
+      },
+      {
+       "title": "Agents, vector search and chat memory",
+       "text": "The job is to track time-series signals and repair outcomes by pump, not search documents or run an agent."
+      },
+      {
+       "title": "Cloud alerts at sea and automatic shutdown",
+       "text": "Shore cannot reliably reach a ship at sea. The system advises the crew locally and does not replace existing protection or control systems."
+      }
+     ],
+     "questions": [
+      {
+       "ask": "What does each one-second reading contain: RMS vibration, a peak, frequency-band values, or a raw sample? Are pump speed, load and running state available?",
+       "why": "This determines whether simple limits and trends are meaningful or whether you need a better sensor feed or operating-state inputs before the pilot."
+      },
+      {
+       "ask": "How long are ships typically and at most offline, and what bandwidth and upload time do they get in port?",
+       "why": "This sizes the ship buffer and determines how much alert evidence and routine data can be transferred."
+      },
+      {
+       "ask": "Which failures cause the costliest downtime, and what warning would let the crew or shore team take useful action?",
+       "why": "This sets the pilot's priority failure modes, lead-time target and inspection workflow."
+      },
+      {
+       "ask": "Can repair records be tied to stable pump IDs, failure times and causes, and is matching historical vibration available?",
+       "why": "This determines whether to backtest now or collect prospective evidence before judging detection performance."
+      },
+      {
+       "ask": "What shipboard computer, approved read-only sensor interface and watchstation display can we use?",
+       "why": "This determines whether deployment needs new edge hardware or can use existing ship systems."
+      }
+     ],
+     "changed": "First design: one-second readings and port-only internet call for shipboard alerts and queued uploads. Five years of repair history supports review and evaluation."
+    }
+   ],
+   "verdict": {
+    "would_build": true,
+    "score": 8,
+    "best": "The Pump Monitor, Ship Data Store and Engine Room Screen form a sensible offline-first monitoring loop that keeps the crew informed at sea without assuming repair history is sufficient to train a predictive model.",
+    "worst": "The Pump Monitor leaves operating-state handling unresolved and proposes per-pump vibration thresholds before establishing whether the one-second sensor values can distinguish developing faults from normal changes in speed and load.",
+    "missing": [
+     "A concrete shipboard deployment and recovery plan covering power loss, automatic service restart, disk failure and restoration of monitoring configuration.",
+     "A controlled mechanism for distributing, approving and rolling back versioned detection rules and pump-specific limits across disconnected ships.",
+     "A pilot feasibility gate that verifies the sensor signal can reveal the priority failure modes before committing to the full shore-side application stack.",
+     "A reconciliation of the Ship Data Store's routine-record eviction policy with the Port Upload guarantee against deleting unconfirmed records."
+    ]
+   }
+  }
+ ]
+}
